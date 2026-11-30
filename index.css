@@ -109,6 +109,8 @@ code,
   background: var(--code-bg);
 }
 
+}
+
 /* High Contrast Mode - Student 3 */
 .high-contrast-mode {
   filter: contrast(1.45) brightness(1.05);
@@ -137,9 +139,4 @@ code,
   cursor: pointer;
   font-size: 14px;
   font-weight: 600;
-}
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
 }
