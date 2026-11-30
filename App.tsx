@@ -6,23 +6,23 @@
 import { useHighContrast } from './src/hooks/useHighContrast';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
-import { AuthPage } from './src/pages/AuthPage';
-import type { AuthUser } from './src/pages/AuthPage';
-import HomeView from './src/pages/HomeView';
-import AIGiftFinderPage from './src/pages/AIGiftFinderPage';
-import ProductDetailsPage from './src/pages/ProductDetailsPage';
-import SavedCartPage from './src/pages/SavedCartPage';
-import type { SavedCartSection } from './src/pages/SavedCartPage';
-import CheckoutPage from './src/pages/CheckoutPage';
-import OrderConfirmationPage from './src/pages/OrderConfirmationPage';
-import BottomNav from './src/components/BottomNav';
-import type { AppTab } from './src/components/BottomNav';
-import Toast from './src/components/Toast';
-import type { ToastMessage } from './src/components/Toast';
-import { COLORS, FONT_FAMILY } from './src/theme/colors';
-import { getGiftById } from './src/data/giftCatalog';
-import type { Gift } from './src/data/giftCatalog';
-import type { GiftMatch } from './src/utils/giftMatching';
+import { AuthPage } from './pages/AuthPage';
+import type { AuthUser } from './pages/AuthPage';
+import HomeView from './pages/HomeView';
+import AIGiftFinderPage from './pages/AIGiftFinderPage';
+import ProductDetailsPage from './pages/ProductDetailsPage';
+import SavedCartPage from './pages/SavedCartPage';
+import type { SavedCartSection } from './pages/SavedCartPage';
+import CheckoutPage from './pages/CheckoutPage';
+import OrderConfirmationPage from './pages/OrderConfirmationPage';
+import BottomNav from './components/BottomNav';
+import type { AppTab } from './components/BottomNav';
+import Toast from './components/Toast';
+import type { ToastMessage } from './components/Toast';
+import { COLORS, FONT_FAMILY } from './theme/colors';
+import { getGiftById } from './data/giftCatalog';
+import type { Gift } from './data/giftCatalog';
+import type { GiftMatch } from './utils/giftMatching';
 import {
   addGiftToCart,
   findCartItem,
@@ -32,11 +32,11 @@ import {
   removeCartItem,
   updateCartItem,
   upsertCartItem,
-} from './src/utils/cart';
-import type { CartItem } from './src/utils/cart';
-import { createOrder, isDeliveryDetails, isOrderArray } from './src/utils/orders';
-import type { DeliveryDetails, Order, PaymentSummary } from './src/utils/orders';
-import { isStringArray, loadFromStorage, saveToStorage } from './src/utils/storage';
+} from './utils/cart';
+import type { CartItem } from './utils/cart';
+import { createOrder, isDeliveryDetails, isOrderArray } from './utils/orders';
+import type { DeliveryDetails, Order, PaymentSummary } from './utils/orders';
+import { isStringArray, loadFromStorage, saveToStorage } from './utils/storage';
 
 const STORAGE_KEYS = {
   user: 'giftfinder.user',
