@@ -1,0 +1,426 @@
+// src/App.tsx
+// App shell: AuthPage until sign-in, then the tabbed app (Home, Gift Finder,
+// Saved & Cart). Product Details, Checkout and Order Confirmation open on top
+// of the tabs. Favorites, cart, orders, last delivery address and the
+// signed-in user are kept in localStorage so a refresh doesn't lose them.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
+import { AuthPage } from './pages/AuthPage';
+import type { AuthUser } from './pages/AuthPage';
+import HomeView from './pages/HomeView';
+import AIGiftFinderPage from './pages/AIGiftFinderPage';
+import ProductDetailsPage from './pages/ProductDetailsPage';
+import SavedCartPage from './pages/SavedCartPage';
+import type { SavedCartSection } from './pages/SavedCartPage';
+import CheckoutPage from './pages/CheckoutPage';
+import OrderConfirmationPage from './pages/OrderConfirmationPage';
+import BottomNav from './components/BottomNav';
+import type { AppTab } from './components/BottomNav';
+import Toast from './components/Toast';
+import type { ToastMessage } from './components/Toast';
+import { COLORS, FONT_FAMILY } from './theme/colors';
+import { getGiftById } from './data/giftCatalog';
+import type { Gift } from './data/giftCatalog';
+import type { GiftMatch } from './utils/giftMatching';
+import {
+  addGiftToCart,
+  findCartItem,
+  getCartCount,
+  insertCartItemAt,
+  isCartItemArray,
+  removeCartItem,
+  updateCartItem,
+  upsertCartItem,
+} from './utils/cart';
+import type { CartItem } from './utils/cart';
+import { createOrder, isDeliveryDetails, isOrderArray } from './utils/orders';
+import type { DeliveryDetails, Order, PaymentSummary } from './utils/orders';
+import { isStringArray, loadFromStorage, saveToStorage } from './utils/storage';
+
+const STORAGE_KEYS = {
+  user: 'giftfinder.user',
+  favorites: 'giftfinder.favorites',
+  cart: 'giftfinder.cart',
+  orders: 'giftfinder.orders',
+  lastDelivery: 'giftfinder.lastDelivery',
+} as const;
+
+const MAX_STORED_ORDERS = 20;
+
+const PAGE_TITLE_IDS: Record<AppTab, string> = {
+  home: 'home-title',
+  finder: 'finder-title',
+  saved: 'saved-title',
+};
+
+interface DetailState {
+  giftId: string;
+  match?: GiftMatch;
+}
+
+// Entries this app pushes into browser history, so Back/Forward work.
+interface HistoryDetailState {
+  giftFinderDetail: string;
+}
+
+interface HistoryCheckoutState {
+  giftFinderCheckout: true;
+}
+
+interface HistoryConfirmationState {
+  giftFinderConfirmation: string;
+}
+
+function isStoredUser(value: unknown): value is AuthUser | null {
+  if (value === null) return true;
+  return (
+    typeof value === 'object' &&
+    typeof (value as AuthUser).fullName === 'string' &&
+    typeof (value as AuthUser).email === 'string'
+  );
+}
+
+function readHistoryGiftId(state: unknown): string | null {
+  if (typeof state === 'object' && state !== null && typeof (state as HistoryDetailState).giftFinderDetail === 'string') {
+    return (state as HistoryDetailState).giftFinderDetail;
+  }
+  return null;
+}
+
+function isHistoryCheckout(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && (state as HistoryCheckoutState).giftFinderCheckout === true;
+}
+
+function readHistoryOrderNumber(state: unknown): string | null {
+  if (
+    typeof state === 'object' &&
+    state !== null &&
+    typeof (state as HistoryConfirmationState).giftFinderConfirmation === 'string'
+  ) {
+    return (state as HistoryConfirmationState).giftFinderConfirmation;
+  }
+  return null;
+}
+
+function findStoredOrder(orderNumber: string | null): Order | null {
+  if (!orderNumber) return null;
+  const stored = loadFromStorage(STORAGE_KEYS.orders, [], isOrderArray);
+  return stored.find((order) => order.orderNumber === orderNumber) ?? null;
+}
+
+export default function App() {
+  const [user, setUser] = useState<AuthUser | null>(() => loadFromStorage(STORAGE_KEYS.user, null, isStoredUser));
+  const [favorites, setFavorites] = useState<string[]>(() =>
+    loadFromStorage(STORAGE_KEYS.favorites, [], isStringArray),
+  );
+  const [cart, setCart] = useState<CartItem[]>(() => loadFromStorage(STORAGE_KEYS.cart, [], isCartItemArray));
+  const [orders, setOrders] = useState<Order[]>(() => loadFromStorage(STORAGE_KEYS.orders, [], isOrderArray));
+  const [lastDelivery, setLastDelivery] = useState<DeliveryDetails | null>(() =>
+    loadFromStorage(STORAGE_KEYS.lastDelivery, null, isDeliveryDetails),
+  );
+  const [tab, setTab] = useState<AppTab>('home');
+  const [savedSection, setSavedSection] = useState<SavedCartSection>('cart');
+  const [detail, setDetail] = useState<DetailState | null>(() => {
+    const giftId = readHistoryGiftId(window.history.state);
+    return giftId && getGiftById(giftId) ? { giftId } : null;
+  });
+  const [checkoutOpen, setCheckoutOpen] = useState<boolean>(() => isHistoryCheckout(window.history.state));
+  const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(() =>
+    findStoredOrder(readHistoryOrderNumber(window.history.state)),
+  );
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+
+  const returnScrollY = useRef<number | null>(null);
+  const hasMounted = useRef(false);
+
+  // ----- Persistence -----
+
+  useEffect(() => saveToStorage(STORAGE_KEYS.user, user), [user]);
+  useEffect(() => saveToStorage(STORAGE_KEYS.favorites, favorites), [favorites]);
+  // An empty cart removes the key entirely (e.g. right after an order is placed).
+  useEffect(() => saveToStorage(STORAGE_KEYS.cart, cart.length > 0 ? cart : null), [cart]);
+  useEffect(() => saveToStorage(STORAGE_KEYS.orders, orders.length > 0 ? orders : null), [orders]);
+  useEffect(() => saveToStorage(STORAGE_KEYS.lastDelivery, lastDelivery), [lastDelivery]);
+
+  // ----- Browser back/forward -----
+
+  useEffect(() => {
+    const handlePopState = (event: PopStateEvent) => {
+      const giftId = readHistoryGiftId(event.state);
+      setDetail(giftId && getGiftById(giftId) ? { giftId } : null);
+      setCheckoutOpen(isHistoryCheckout(event.state));
+      setConfirmedOrder(findStoredOrder(readHistoryOrderNumber(event.state)));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  // ----- Scroll + focus when the screen changes -----
+
+  useEffect(() => {
+    if (!hasMounted.current) {
+      hasMounted.current = true;
+      return;
+    }
+    const overlayOpen = confirmedOrder !== null || checkoutOpen || detail !== null;
+    if (overlayOpen) {
+      window.scrollTo({ top: 0 });
+    } else if (returnScrollY.current !== null) {
+      window.scrollTo({ top: returnScrollY.current });
+      returnScrollY.current = null;
+    } else {
+      window.scrollTo({ top: 0 });
+    }
+    let headingId = PAGE_TITLE_IDS[tab];
+    if (confirmedOrder) headingId = 'confirmation-title';
+    else if (checkoutOpen) headingId = 'checkout-title';
+    else if (detail) headingId = 'details-title';
+    const heading = document.getElementById(headingId);
+    if (heading) heading.focus({ preventScroll: true });
+  }, [tab, detail, checkoutOpen, confirmedOrder]);
+
+  // ----- Toasts -----
+
+  const dismissToast = useCallback(() => setToast(null), []);
+
+  const showToast = useCallback((text: string, actionLabel?: string, onAction?: () => void) => {
+    setToast({ id: Date.now(), text, actionLabel, onAction });
+  }, []);
+
+  // ----- Navigation -----
+
+  const closeDetails = useCallback(() => {
+    if (readHistoryGiftId(window.history.state)) {
+      window.history.back();
+    } else {
+      setDetail(null);
+    }
+  }, []);
+
+  const openGift = useCallback((gift: Gift, match?: GiftMatch) => {
+    returnScrollY.current = window.scrollY;
+    setDetail({ giftId: gift.id, match });
+    const state: HistoryDetailState = { giftFinderDetail: gift.id };
+    window.history.pushState(state, '');
+  }, []);
+
+  const changeTab = useCallback(
+    (next: AppTab) => {
+      returnScrollY.current = null;
+      setTab(next);
+      closeDetails();
+    },
+    [closeDetails],
+  );
+
+  const goToCart = useCallback(() => {
+    setSavedSection('cart');
+    changeTab('saved');
+  }, [changeTab]);
+
+  // ----- Auth -----
+
+  const handleAuthSuccess = useCallback((nextUser: AuthUser) => {
+    setUser(nextUser);
+    setTab('home');
+    setDetail(null);
+  }, []);
+
+  const handleLogout = useCallback(() => {
+    setUser(null);
+    setDetail(null);
+    setCheckoutOpen(false);
+    setConfirmedOrder(null);
+    setTab('home');
+    setToast(null);
+  }, []);
+
+  // ----- Favorites -----
+
+  const toggleFavorite = useCallback((giftId: string) => {
+    setFavorites((previous) =>
+      previous.includes(giftId) ? previous.filter((id) => id !== giftId) : [...previous, giftId],
+    );
+  }, []);
+
+  // ----- Cart -----
+
+  const quickAddToCart = useCallback(
+    (gift: Gift) => {
+      setCart((previous) => addGiftToCart(previous, gift.id));
+      showToast(`${gift.name} added to cart`, 'View cart', goToCart);
+    },
+    [showToast, goToCart],
+  );
+
+  const saveCartLine = useCallback(
+    (item: CartItem) => {
+      const gift = getGiftById(item.giftId);
+      const existed = findCartItem(cart, item.giftId) !== undefined;
+      setCart((previous) => upsertCartItem(previous, item));
+      if (gift) showToast(existed ? `${gift.name} updated in your cart` : `${gift.name} added to cart`);
+    },
+    [cart, showToast],
+  );
+
+  const changeCartItem = useCallback((giftId: string, changes: Partial<Omit<CartItem, 'giftId'>>) => {
+    setCart((previous) => updateCartItem(previous, giftId, changes));
+  }, []);
+
+  const removeFromCart = useCallback(
+    (giftId: string) => {
+      const index = cart.findIndex((item) => item.giftId === giftId);
+      if (index === -1) return;
+      const removed = cart[index];
+      const gift = getGiftById(giftId);
+      setCart((previous) => removeCartItem(previous, giftId));
+      showToast(`${gift ? gift.name : 'Item'} removed from cart`, 'Undo', () => {
+        setCart((previous) => insertCartItemAt(previous, removed, index));
+      });
+    },
+    [cart, showToast],
+  );
+
+  // ----- Checkout -----
+
+  const openCheckout = useCallback(() => {
+    if (cart.length === 0) {
+      showToast('Your cart is empty. Add a gift first.');
+      return;
+    }
+    setToast(null);
+    returnScrollY.current = null;
+    setCheckoutOpen(true);
+    const state: HistoryCheckoutState = { giftFinderCheckout: true };
+    window.history.pushState(state, '');
+  }, [cart.length, showToast]);
+
+  const closeCheckout = useCallback(() => {
+    if (isHistoryCheckout(window.history.state)) {
+      window.history.back();
+    } else {
+      setCheckoutOpen(false);
+    }
+  }, []);
+
+  const placeOrder = useCallback(
+    (delivery: DeliveryDetails, payment: PaymentSummary) => {
+      const order = createOrder(cart, delivery, payment, {
+        existingNumbers: orders.map((item) => item.orderNumber),
+      });
+      setOrders((previous) => [order, ...previous].slice(0, MAX_STORED_ORDERS));
+      setLastDelivery(delivery);
+      setCart([]);
+      setSavedSection('cart');
+      setConfirmedOrder(order);
+      setCheckoutOpen(false);
+      // Swap the checkout history entry for the confirmation, so Back never
+      // returns to a checkout form for an order that's already placed.
+      const state: HistoryConfirmationState = { giftFinderConfirmation: order.orderNumber };
+      window.history.replaceState(state, '');
+    },
+    [cart, orders],
+  );
+
+  const leaveConfirmation = useCallback(() => {
+    setConfirmedOrder(null);
+    setTab('home');
+    window.history.replaceState(null, '');
+  }, []);
+
+  // ----- Render -----
+
+  if (!user) {
+    return <AuthPage onAuthSuccess={handleAuthSuccess} />;
+  }
+
+  const detailGift = detail ? getGiftById(detail.giftId) : undefined;
+  const overlayOpen = confirmedOrder !== null || checkoutOpen || detailGift !== undefined;
+  const cartCount = getCartCount(cart);
+
+  let overlay: ReactNode = null;
+  if (confirmedOrder) {
+    overlay = <OrderConfirmationPage order={confirmedOrder} onBackToHome={leaveConfirmation} />;
+  } else if (checkoutOpen) {
+    overlay = (
+      <CheckoutPage cart={cart} savedDelivery={lastDelivery} onBack={closeCheckout} onPlaceOrder={placeOrder} />
+    );
+  } else if (detail && detailGift) {
+    overlay = (
+      <ProductDetailsPage
+        key={detailGift.id}
+        gift={detailGift}
+        match={detail.match}
+        isFavorite={favorites.includes(detailGift.id)}
+        onToggleFavorite={toggleFavorite}
+        cartItem={findCartItem(cart, detailGift.id)}
+        onSaveToCart={saveCartLine}
+        onGoToCart={goToCart}
+        onBack={closeDetails}
+      />
+    );
+  }
+
+  return (
+    <div style={styles.shell}>
+      <main>
+        {overlay}
+
+        <div hidden={overlayOpen || tab !== 'home'}>
+          <HomeView
+            userName={user.fullName}
+            favoriteIds={favorites}
+            onToggleFavorite={toggleFavorite}
+            onOpenGift={(gift) => openGift(gift)}
+            onAddToCart={quickAddToCart}
+            onOpenFinder={() => changeTab('finder')}
+          />
+        </div>
+
+        <div hidden={overlayOpen || tab !== 'finder'}>
+          <AIGiftFinderPage
+            favoriteIds={favorites}
+            onToggleFavorite={toggleFavorite}
+            onOpenGift={openGift}
+            onAddToCart={quickAddToCart}
+            onBrowseAll={() => changeTab('home')}
+          />
+        </div>
+
+        <div hidden={overlayOpen || tab !== 'saved'}>
+          <SavedCartPage
+            userName={user.fullName}
+            userEmail={user.email}
+            section={savedSection}
+            onSectionChange={setSavedSection}
+            cart={cart}
+            favoriteIds={favorites}
+            onOpenGift={(gift) => openGift(gift)}
+            onToggleFavorite={toggleFavorite}
+            onAddToCart={quickAddToCart}
+            onUpdateCartItem={changeCartItem}
+            onRemoveFromCart={removeFromCart}
+            onCheckout={openCheckout}
+            onBrowse={() => changeTab('home')}
+            onLogout={handleLogout}
+          />
+        </div>
+      </main>
+
+      {!overlayOpen && <BottomNav activeTab={tab} onTabChange={changeTab} cartCount={cartCount} />}
+
+      <Toast message={toast} onDismiss={dismissToast} bottomOffset={overlayOpen ? 104 : 92} />
+    </div>
+  );
+}
+
+const styles = {
+  shell: {
+    minHeight: '100vh',
+    backgroundColor: COLORS.pinkBg,
+    fontFamily: FONT_FAMILY,
+    color: COLORS.ink,
+  },
+} satisfies Record<string, CSSProperties>;
+
