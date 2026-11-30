@@ -3,7 +3,7 @@
 // Saved & Cart). Product Details, Checkout and Order Confirmation open on top
 // of the tabs. Favorites, cart, orders, last delivery address and the
 // signed-in user are kept in localStorage so a refresh doesn't lose them.
-import { useHighContrast } from './src/hooks/useHighContrast';
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { AuthPage } from './pages/AuthPage';
@@ -110,7 +110,6 @@ function findStoredOrder(orderNumber: string | null): Order | null {
 }
 
 export default function App() {
-  const { isHighContrast, autoReason, toggleHighContrast } = useHighContrast();
   const [user, setUser] = useState<AuthUser | null>(() => loadFromStorage(STORAGE_KEYS.user, null, isStoredUser));
   const [favorites, setFavorites] = useState<string[]>(() =>
     loadFromStorage(STORAGE_KEYS.favorites, [], isStringArray),
@@ -365,15 +364,6 @@ export default function App() {
 
   return (
     <div style={styles.shell}>
-      <button
-        type="button"
-        onClick={toggleHighContrast}
-        aria-pressed={isHighContrast}
-      >
-        {isHighContrast ? 'Disable High Contrast' : 'High Contrast Mode'}
-      </button>
-      {autoReason && <span className="sr-only">{autoReason}</span>}
-
       <main>
         {overlay}
 
@@ -433,3 +423,4 @@ const styles = {
     color: COLORS.ink,
   },
 } satisfies Record<string, CSSProperties>;
+
