@@ -103,7 +103,35 @@ code,
   color: var(--text-h);
 }
 
-code {
+/* High Contrast Mode - Student 3 */
+.high-contrast-mode {
+  filter: contrast(1.45) brightness(1.05);
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+
+.high-contrast-mode button,
+.high-contrast-mode input,
+.high-contrast-mode select,
+.high-contrast-mode textarea {
+  border: 2px solid #000000 !important;
+  font-weight: 600 !important;
+}
+
+.contrast-toggle-btn {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  z-index: 9999;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #111827;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
   font-size: 15px;
   line-height: 135%;
   padding: 4px 8px;
