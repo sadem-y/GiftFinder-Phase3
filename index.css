@@ -109,8 +109,6 @@ code,
   background: var(--code-bg);
 }
 
-}
-
 /* High Contrast Mode - Student 3 */
 .high-contrast-mode {
   filter: contrast(1.45) brightness(1.05);
