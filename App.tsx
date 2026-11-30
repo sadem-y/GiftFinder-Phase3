@@ -495,8 +495,3 @@ const styles = {
     color: COLORS.ink,
   },
 } satisfies Record<string, CSSProperties>;
-    fontFamily: FONT_FAMILY,
-    color: COLORS.ink,
-  },
-} satisfies Record<string, CSSProperties>;
-
