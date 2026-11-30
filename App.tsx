@@ -44,9 +44,11 @@ const STORAGE_KEYS = {
   cart: 'giftfinder.cart',
   orders: 'giftfinder.orders',
   lastDelivery: 'giftfinder.lastDelivery',
+  highContrast: 'giftfinder.highContrast',
 } as const;
 
 const MAX_STORED_ORDERS = 20;
+const AUTO_CONTRAST_ERROR_THRESHOLD = 2;
 
 const PAGE_TITLE_IDS: Record<AppTab, string> = {
   home: 'home-title',
@@ -79,6 +81,10 @@ function isStoredUser(value: unknown): value is AuthUser | null {
     typeof (value as AuthUser).fullName === 'string' &&
     typeof (value as AuthUser).email === 'string'
   );
+}
+
+function isStoredBoolean(value: unknown): value is boolean {
+  return typeof value === 'boolean';
 }
 
 function readHistoryGiftId(state: unknown): string | null {
@@ -119,6 +125,10 @@ export default function App() {
   const [lastDelivery, setLastDelivery] = useState<DeliveryDetails | null>(() =>
     loadFromStorage(STORAGE_KEYS.lastDelivery, null, isDeliveryDetails),
   );
+  const [highContrast, setHighContrast] = useState<boolean>(() =>
+    loadFromStorage(STORAGE_KEYS.highContrast, false, isStoredBoolean),
+  );
+  const [errorCount, setErrorCount] = useState<number>(0);
   const [tab, setTab] = useState<AppTab>('home');
   const [savedSection, setSavedSection] = useState<SavedCartSection>('cart');
   const [detail, setDetail] = useState<DetailState | null>(() => {
@@ -142,6 +152,48 @@ export default function App() {
   useEffect(() => saveToStorage(STORAGE_KEYS.cart, cart.length > 0 ? cart : null), [cart]);
   useEffect(() => saveToStorage(STORAGE_KEYS.orders, orders.length > 0 ? orders : null), [orders]);
   useEffect(() => saveToStorage(STORAGE_KEYS.lastDelivery, lastDelivery), [lastDelivery]);
+  useEffect(() => saveToStorage(STORAGE_KEYS.highContrast, highContrast), [highContrast]);
+
+  // ----- Accessibility: High Contrast + Auto-Activation on Repeated Errors/Friction -----
+
+  const recordFrictionError = useCallback(() => {
+    setErrorCount((prev) => prev + 1);
+  }, []);
+
+  useEffect(() => {
+    if (errorCount >= AUTO_CONTRAST_ERROR_THRESHOLD && !highContrast) {
+      setHighContrast(true);
+      setToast({
+        id: Date.now(),
+        text: 'High contrast mode enabled automatically after repeated errors.',
+      });
+    }
+  }, [errorCount, highContrast]);
+
+  useEffect(() => {
+    const handleInvalidCapture = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+        recordFrictionError();
+      }
+    };
+
+    const handleRuntimeError = () => {
+      recordFrictionError();
+    };
+
+    document.addEventListener('invalid', handleInvalidCapture, true);
+    window.addEventListener('error', handleRuntimeError);
+
+    return () => {
+      document.removeEventListener('invalid', handleInvalidCapture, true);
+      window.removeEventListener('error', handleRuntimeError);
+    };
+  }, [recordFrictionError]);
+
+  const toggleHighContrast = useCallback(() => {
+    setHighContrast((prev) => !prev);
+  }, []);
 
   // ----- Browser back/forward -----
 
@@ -331,8 +383,26 @@ export default function App() {
 
   // ----- Render -----
 
+  const contrastToggleButton = (
+    <button
+      type="button"
+      className="contrast-toggle-btn"
+      aria-pressed={highContrast}
+      aria-label={highContrast ? 'Disable high contrast mode' : 'Enable high contrast mode'}
+      onClick={toggleHighContrast}
+    >
+      {highContrast ? 'Normal Contrast' : 'High Contrast'}
+    </button>
+  );
+
   if (!user) {
-    return <AuthPage onAuthSuccess={handleAuthSuccess} />;
+    return (
+      <div className={highContrast ? 'high-contrast-mode' : undefined}>
+        <AuthPage onAuthSuccess={handleAuthSuccess} />
+        {contrastToggleButton}
+        <Toast message={toast} onDismiss={dismissToast} bottomOffset={72} />
+      </div>
+    );
   }
 
   const detailGift = detail ? getGiftById(detail.giftId) : undefined;
@@ -363,7 +433,7 @@ export default function App() {
   }
 
   return (
-    <div style={styles.shell}>
+    <div className={highContrast ? 'high-contrast-mode' : undefined} style={styles.shell}>
       <main>
         {overlay}
 
@@ -410,6 +480,8 @@ export default function App() {
 
       {!overlayOpen && <BottomNav activeTab={tab} onTabChange={changeTab} cartCount={cartCount} />}
 
+      {contrastToggleButton}
+
       <Toast message={toast} onDismiss={dismissToast} bottomOffset={overlayOpen ? 104 : 92} />
     </div>
   );
@@ -419,6 +491,10 @@ const styles = {
   shell: {
     minHeight: '100vh',
     backgroundColor: COLORS.pinkBg,
+    fontFamily: FONT_FAMILY,
+    color: COLORS.ink,
+  },
+} satisfies Record<string, CSSProperties>;
     fontFamily: FONT_FAMILY,
     color: COLORS.ink,
   },
